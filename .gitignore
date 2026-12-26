@@ -1,0 +1,11 @@
+data/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+models/*.pkl
+models/*.joblib
+models/*.json
+models/*.pt
+.pytest_cache/
