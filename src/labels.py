@@ -46,11 +46,34 @@ def find_merged_events(active_mask, ts_sec, merge_gap_s=EVENT_MERGE_GAP_S):
     return events
 
 
-def build_target_labels(raw_values, ts_sec, threshold=WARNING_THRESHOLD, start_off=HORIZON_START_S, end_off=HORIZON_END_S):
+def get_clean_active_mask(raw_values, ts_sec, threshold=WARNING_THRESHOLD, pulse_merge_gap_s=60):
     arr = np.asarray(raw_values, dtype=np.float32)
-    active = arr >= threshold
+    raw_active = arr >= threshold
+    suspect_high = arr > MM_SUSPECT_HIGH
+    pulse_mask, pulse_count = _pulse_mask_containing_high(
+        raw_active, suspect_high, ts_sec, merge_gap_s=pulse_merge_gap_s
+    )
+    clean_active = raw_active & (~pulse_mask)
+    return clean_active, pulse_mask, pulse_count
+
+
+def build_target_labels(
+    raw_values,
+    ts_sec,
+    threshold=WARNING_THRESHOLD,
+    start_off=HORIZON_START_S,
+    end_off=HORIZON_END_S,
+    exclude_bump_pulses=True,
+):
+    arr = np.asarray(raw_values, dtype=np.float32)
     suspect_high = arr > MM_SUSPECT_HIGH
     suspect_neg = arr < MM_SUSPECT_LOW
+    if exclude_bump_pulses:
+        active, pulse_mask, pulse_count = get_clean_active_mask(arr, ts_sec, threshold=threshold)
+    else:
+        active = arr >= threshold
+        pulse_mask = np.zeros(len(arr), dtype=bool)
+        pulse_count = 0
 
     y_future, valid_horizon = _future_any_in_segments(active.astype(np.int8), ts_sec, start_off, end_off)
     fut_high, _ = _future_any_in_segments(suspect_high.astype(np.int8), ts_sec, start_off, end_off)
@@ -61,6 +84,8 @@ def build_target_labels(raw_values, ts_sec, threshold=WARNING_THRESHOLD, start_o
 
     return {
         "active": active.astype(np.int8),
+        "bump_pulse": pulse_mask.astype(np.int8),
+        "bump_pulse_count": int(pulse_count),
         "y_future": y_future.astype(np.int8),
         "already_above": already_above.astype(np.int8),
         "early_warning_pos": early_warning_pos.astype(np.int8),
