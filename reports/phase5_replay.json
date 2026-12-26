@@ -1,0 +1,44 @@
+{
+  "window": {
+    "target": "MM264",
+    "event_start_time": "2014-05-29 01:56:52",
+    "event_end_time": "2014-05-29 01:58:19",
+    "window_start_idx": 7605352,
+    "window_end_idx": 7606852,
+    "total_rows": 1500,
+    "warmup_rows": 900
+  },
+  "warmup_responses": 900,
+  "scored_responses": 600,
+  "latency_ms_mean": 174.54,
+  "latency_ms_p95": 272.11,
+  "latency_ms_max": 575.18,
+  "keeps_up_with_1hz": true,
+  "max_feature_diff": 0.0,
+  "feature_nan_mismatch": 0,
+  "max_prob_diff_by_sensor": {
+    "MM263": 0.0,
+    "MM264": 0.0,
+    "MM256": 0.0
+  },
+  "max_prob_diff_overall": 0.0,
+  "risk_level_counts": {
+    "MM263": {
+      "normal": 600
+    },
+    "MM264": {
+      "early_warning": 396,
+      "normal": 168,
+      "above_threshold": 36
+    },
+    "MM256": {
+      "normal": 600
+    }
+  },
+  "alerts_returned": 2,
+  "mysql_table_counts": {
+    "readings": 1500,
+    "predictions": 4500,
+    "alerts": 2
+  }
+}
