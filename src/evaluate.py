@@ -3,6 +3,47 @@ import numpy as np
 from src.features import EVENT_MERGE_GAP_S, HORIZON_END_S, HORIZON_START_S
 from src.labels import find_merged_events
 
+MAX_EPISODE_DURATION_S = 600
+
+
+def _split_episode_indices(alarm_ts, merge_gap_s, max_episode_duration_s):
+    if len(alarm_ts) == 0:
+        return []
+    episodes = []
+    start_i = 0
+    for i in range(1, len(alarm_ts)):
+        gap = int(alarm_ts[i] - alarm_ts[i - 1])
+        dur = int(alarm_ts[i] - alarm_ts[start_i])
+        if gap > (1 + merge_gap_s) or dur >= max_episode_duration_s:
+            episodes.append((start_i, i))
+            start_i = i
+    episodes.append((start_i, len(alarm_ts)))
+    return episodes
+
+
+def _compute_alarm_time_pct(episode_ranges, alarm_ts, span_start, span_end, tick_step_s):
+    span_s = float(max(span_end - span_start, 1))
+    intervals = []
+    for s_i, e_i in episode_ranges:
+        a = max(int(alarm_ts[s_i]), span_start)
+        b = min(int(alarm_ts[e_i - 1]) + tick_step_s, span_end)
+        if b > a:
+            intervals.append((a, b))
+    if not intervals:
+        return 0.0
+    intervals.sort()
+    covered = 0
+    cur_a, cur_b = intervals[0]
+    for a, b in intervals[1:]:
+        if a <= cur_b:
+            if b > cur_b:
+                cur_b = b
+        else:
+            covered += cur_b - cur_a
+            cur_a, cur_b = a, b
+    covered += cur_b - cur_a
+    return float(min(covered / span_s * 100.0, 100.0))
+
 
 def evaluate_event_alarms(
     alarm_ts_sec,
@@ -11,8 +52,12 @@ def evaluate_event_alarms(
     merge_gap_s=EVENT_MERGE_GAP_S,
     horizon_start_s=HORIZON_START_S,
     horizon_end_s=HORIZON_END_S,
+    max_episode_duration_s=MAX_EPISODE_DURATION_S,
+    tick_step_s=10,
 ):
-    span_days = float((ts_sec_1hz[-1] - ts_sec_1hz[0]) / 86400.0)
+    span_start = int(ts_sec_1hz[0])
+    span_end = int(ts_sec_1hz[-1]) + 1
+    span_days = float((span_end - span_start) / 86400.0)
     true_events_idx = find_merged_events(true_active_1hz, ts_sec_1hz, merge_gap_s=merge_gap_s)
     true_events = [(int(ts_sec_1hz[i0]), int(ts_sec_1hz[i1])) for i0, i1 in true_events_idx]
     n_events = len(true_events)
@@ -25,6 +70,7 @@ def evaluate_event_alarms(
             "alarm_episodes": 0,
             "early_alarm_episodes": 0,
             "already_above_alarm_episodes": 0,
+            "alarm_time_pct": 0.0,
             "early_detected_events_3_to_6m": 0,
             "early_recall_3_to_6m": 0.0 if n_events else None,
             "early_detected_events_pre": 0,
@@ -45,26 +91,25 @@ def evaluate_event_alarms(
     for i0, i1 in true_events_idx:
         in_active_lookup[i0:i1 + 1] = True
 
-    breaks = np.flatnonzero(np.diff(alarm_ts) > (1 + merge_gap_s)) + 1
-    ep_starts = np.concatenate(([0], breaks))
-    ep_ends = np.concatenate((breaks, [len(alarm_ts)]))
-
     pos_in_grid = np.searchsorted(ts_sec_1hz, alarm_ts)
-    valid_grid = (pos_in_grid < len(ts_sec_1hz)) & (ts_sec_1hz[np.minimum(pos_in_grid, len(ts_sec_1hz) - 1)] == alarm_ts)
+    valid_grid = (pos_in_grid < len(ts_sec_1hz)) & (
+        ts_sec_1hz[np.minimum(pos_in_grid, len(ts_sec_1hz) - 1)] == alarm_ts
+    )
     is_already_tick = np.zeros(len(alarm_ts), dtype=bool)
     is_already_tick[valid_grid] = in_active_lookup[pos_in_grid[valid_grid]]
 
+    episode_ranges = _split_episode_indices(alarm_ts, merge_gap_s, max_episode_duration_s)
+    alarm_time_pct = _compute_alarm_time_pct(episode_ranges, alarm_ts, span_start, span_end, tick_step_s)
+
+    early_episodes = []
+    already_episodes = []
+    for s_i, e_i in episode_ranges:
+        if bool(is_already_tick[s_i]):
+            already_episodes.append((s_i, e_i))
+        else:
+            early_episodes.append((s_i, e_i))
+
     early_ticks = alarm_ts[~is_already_tick]
-    episodes = []
-    for s, e in zip(ep_starts, ep_ends):
-        t0 = int(alarm_ts[s])
-        t1 = int(alarm_ts[e - 1])
-        started_already = bool(is_already_tick[s])
-        episodes.append((t0, t1, started_already))
-
-    early_episodes = [ep for ep in episodes if not ep[2]]
-    already_episodes = [ep for ep in episodes if ep[2]]
-
     ev_early_3_6 = 0
     ev_early_pre = 0
     ev_total = 0
@@ -83,10 +128,12 @@ def evaluate_event_alarms(
             ev_total += 1
 
     matched_early = 0
-    for ep_s, ep_e, _ in early_episodes:
+    for s_i, e_i in early_episodes:
+        ep_ticks = alarm_ts[s_i:e_i]
+        ep_early = ep_ticks[~is_already_tick[s_i:e_i]]
         hit = False
-        for ev_s, ev_e in true_events:
-            if ep_s <= ev_s and ep_e >= ev_s - horizon_end_s:
+        for ev_s, _ in true_events:
+            if np.any((ep_early >= ev_s - horizon_end_s) & (ep_early < ev_s)):
                 hit = True
                 break
         if hit:
@@ -98,9 +145,10 @@ def evaluate_event_alarms(
     return {
         "span_days": round(span_days, 4),
         "true_events": n_events,
-        "alarm_episodes": len(episodes),
+        "alarm_episodes": len(episode_ranges),
         "early_alarm_episodes": len(early_episodes),
         "already_above_alarm_episodes": len(already_episodes),
+        "alarm_time_pct": round(alarm_time_pct, 4),
         "early_detected_events_3_to_6m": ev_early_3_6,
         "early_recall_3_to_6m": float(ev_early_3_6 / n_events) if n_events else None,
         "early_detected_events_pre": ev_early_pre,

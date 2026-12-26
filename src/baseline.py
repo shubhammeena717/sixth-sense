@@ -66,6 +66,7 @@ def main():
                 alarm_ts_sec=alarm_ts_1hz,
                 true_active_1hz=split_active,
                 ts_sec_1hz=split_ts,
+                tick_step_s=1,
             )
 
             sample_mask = np.zeros(e - s, dtype=bool)
@@ -75,6 +76,7 @@ def main():
                 alarm_ts_sec=alarm_ts_10s,
                 true_active_1hz=split_active,
                 ts_sec_1hz=split_ts,
+                tick_step_s=10,
             )
 
         results[target] = target_results
