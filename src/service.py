@@ -106,7 +106,12 @@ class RollingPredictionService:
         self.always_compute_shap = bool(always_compute_shap)
         self.buffer = deque(maxlen=self.max_lookback_s + 1)
         self.last_ts = None
-        self.latest_risk = {
+        self.current_run_id = None
+        self.ended_runs = set()
+        self.latest_risk = self._empty_latest_risk()
+
+    def _empty_latest_risk(self):
+        return {
             t: {
                 "sensor": t,
                 "timestamp": None,
@@ -123,6 +128,20 @@ class RollingPredictionService:
     def reset(self):
         self.buffer.clear()
         self.last_ts = None
+        self.latest_risk = self._empty_latest_risk()
+
+    def start_run(self, run_id):
+        if not run_id:
+            raise ValueError("run_id is required")
+        if run_id == self.current_run_id:
+            return self.current_run_id
+        if run_id in self.ended_runs:
+            raise ValueError(f"run_id '{run_id}' has already ended")
+        if self.current_run_id is not None:
+            self.ended_runs.add(self.current_run_id)
+        self.current_run_id = run_id
+        self.reset()
+        return self.current_run_id
 
     def _build_record(self, ts, sensors):
         rec = {"timestamp": ts}
@@ -150,6 +169,7 @@ class RollingPredictionService:
         return {
             "status": "warming_up",
             "accepted": True,
+            "run_id": self.current_run_id,
             "gap_reset": gap_reset,
             "history_seconds": max(len(self.buffer) - 1, 0),
             "required_history_seconds": self.max_lookback_s,
@@ -157,8 +177,23 @@ class RollingPredictionService:
             "predictions": preds,
         }
 
-    def ingest(self, ts, sensors):
+    def ingest(self, ts, sensors, run_id=None):
         ts = parse_timestamp(ts)
+        if run_id is not None:
+            if run_id in self.ended_runs or (self.current_run_id is not None and run_id != self.current_run_id):
+                return {
+                    "status": "stale_run",
+                    "accepted": False,
+                    "run_id": self.current_run_id,
+                    "gap_reset": False,
+                    "history_seconds": max(len(self.buffer) - 1, 0),
+                    "required_history_seconds": self.max_lookback_s,
+                    "timestamp": ts,
+                    "predictions": [],
+                }
+            if self.current_run_id is None:
+                self.start_run(run_id)
+
         gap_reset = False
 
         if self.last_ts is not None:
@@ -167,6 +202,7 @@ class RollingPredictionService:
                 return {
                     "status": "duplicate",
                     "accepted": False,
+                    "run_id": self.current_run_id,
                     "gap_reset": False,
                     "history_seconds": max(len(self.buffer) - 1, 0),
                     "required_history_seconds": self.max_lookback_s,
@@ -177,6 +213,7 @@ class RollingPredictionService:
                 return {
                     "status": "out_of_order",
                     "accepted": False,
+                    "run_id": self.current_run_id,
                     "gap_reset": False,
                     "history_seconds": max(len(self.buffer) - 1, 0),
                     "required_history_seconds": self.max_lookback_s,
@@ -235,6 +272,7 @@ class RollingPredictionService:
         return {
             "status": "scored",
             "accepted": True,
+            "run_id": self.current_run_id,
             "gap_reset": gap_reset,
             "history_seconds": len(self.buffer) - 1,
             "required_history_seconds": self.max_lookback_s,

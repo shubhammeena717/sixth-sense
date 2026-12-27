@@ -1,7 +1,9 @@
+from datetime import datetime, timezone
 import argparse
 import json
 import os
 import time
+import uuid
 import httpx
 import numpy as np
 import pandas as pd
@@ -100,11 +102,14 @@ def main():
     scored_count = 0
     scored_idx = 0
 
+    run_id = f"{args.target}_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}_{uuid.uuid4().hex[:6]}"
     with httpx.Client(base_url=args.url, timeout=30.0, trust_env=False) as client:
+        start_resp = client.post("/runs/start", json={"run_id": run_id, "source": "replay"})
+        start_resp.raise_for_status()
         for i in range(len(slice_df)):
             row = slice_df.iloc[i]
             values = {c: (None if pd.isna(row[c]) else float(row[c])) for c in SENSOR_COLS}
-            payload = {"timestamp": row["timestamp"].isoformat(), "values": values}
+            payload = {"run_id": run_id, "timestamp": row["timestamp"].isoformat(), "values": values}
             t0 = time.perf_counter()
             resp = client.post("/readings", json=payload)
             wall_ms = (time.perf_counter() - t0) * 1000.0
@@ -130,7 +135,7 @@ def main():
                 if sleep_s > 0:
                     time.sleep(sleep_s)
 
-        alerts_resp = client.get("/alerts", params={"limit": 50})
+        alerts_resp = client.get("/alerts", params={"run_id": run_id, "limit": 50})
         alerts_resp.raise_for_status()
         alerts_data = alerts_resp.json()
 
@@ -155,6 +160,17 @@ def main():
     session_factory = make_session_factory(engine)
     with session_factory() as session:
         table_counts = {
+            "readings": int(
+                session.execute(select(func.count()).select_from(Reading).where(Reading.run_id == run_id)).scalar_one()
+            ),
+            "predictions": int(
+                session.execute(select(func.count()).select_from(Prediction).where(Prediction.run_id == run_id)).scalar_one()
+            ),
+            "alerts": int(
+                session.execute(select(func.count()).select_from(Alert).where(Alert.run_id == run_id)).scalar_one()
+            ),
+        }
+        total_counts = {
             "readings": int(session.execute(select(func.count()).select_from(Reading)).scalar_one()),
             "predictions": int(session.execute(select(func.count()).select_from(Prediction)).scalar_one()),
             "alerts": int(session.execute(select(func.count()).select_from(Alert)).scalar_one()),
@@ -162,6 +178,7 @@ def main():
     engine.dispose()
 
     report = {
+        "run_id": run_id,
         "window": meta,
         "warmup_responses": warmup_count,
         "scored_responses": scored_count,
@@ -176,17 +193,19 @@ def main():
         "risk_level_counts": risk_counts,
         "alerts_returned": alerts_data["count"],
         "mysql_table_counts": table_counts,
+        "mysql_total_counts_all_runs": total_counts,
     }
     os.makedirs(os.path.dirname(OUT_REPORT_PATH), exist_ok=True)
     with open(OUT_REPORT_PATH, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2)
 
+    print(f"RUN_ID={run_id}")
     print(f"WINDOW target={meta['target']} event={meta['event_start_time']} rows={meta['total_rows']}")
     print(f"WARMUP={warmup_count} SCORED={scored_count} ALERTS={alerts_data['count']}")
     print(f"LATENCY_MS mean={report['latency_ms_mean']} p95={report['latency_ms_p95']} max={report['latency_ms_max']} keeps_up_1hz={keeps_up}")
     print(f"MAX_FEAT_DIFF={max_feat_diff:.3e} NAN_MISMATCH={nan_mismatch}")
     print(f"MAX_PROB_DIFF={overall_max_diff:.3e} by_sensor={max_prob_diff}")
-    print(f"MYSQL_COUNTS={table_counts}")
+    print(f"MYSQL_COUNTS_RUN={table_counts} ALL_RUNS={total_counts}")
     print(f"RISK_COUNTS={risk_counts}")
     print(f"REPORT_SAVED={OUT_REPORT_PATH}")
 
