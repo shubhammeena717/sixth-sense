@@ -2,8 +2,6 @@
 
 A prototype for forecasting methane threshold crossings (`>= 1.0% CH4`) **3 to 6 minutes ahead** at three underground longwall coal mine sensors (`MM263`, `MM264`, `MM256`). The project tracks false alarms per day, warning lead time, and SHAP score contributions.
 
-> **Prototype warning:** This system is **not** a certified mine safety system and must never replace approved underground gas monitoring, ventilation, or power-cutoff interlocks.
-
 ## Problem
 
 - **Targets:** `MM263`, `MM264`, `MM256` (documented `MM-2PWk` switching-off meters: warning `W = 1.0% CH4`, alarm `A = 1.5% CH4`).
