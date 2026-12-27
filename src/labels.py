@@ -12,6 +12,7 @@ from src.features import (
 
 
 def _future_any_in_segments(flag, ts_sec, start_off, end_off):
+    # Check each future window separately so it never crosses a time gap.
     n = len(flag)
     out = np.zeros(n, dtype=bool)
     valid = np.zeros(n, dtype=bool)
@@ -50,6 +51,7 @@ def get_clean_active_mask(raw_values, ts_sec, threshold=WARNING_THRESHOLD, pulse
     arr = np.asarray(raw_values, dtype=np.float32)
     raw_active = arr >= threshold
     suspect_high = arr > MM_SUSPECT_HIGH
+    # Exclude pulses containing readings above the suspect limit.
     pulse_mask, pulse_count = _pulse_mask_containing_high(
         raw_active, suspect_high, ts_sec, merge_gap_s=pulse_merge_gap_s
     )

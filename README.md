@@ -1,6 +1,6 @@
 # Methane Early Warning System (Prototype)
 
-A portfolio prototype for forecasting methane threshold crossings (`>= 1.0% CH4`) **3 to 6 minutes ahead** at three underground longwall coal mine sensors (`MM263`, `MM264`, `MM256`). Conventional threshold alarms only react after methane has already crossed the safe limit; this system predicts crossings early while tracking false alarms per day, warning lead time, and SHAP score contributions.
+A prototype for forecasting methane threshold crossings (`>= 1.0% CH4`) **3 to 6 minutes ahead** at three underground longwall coal mine sensors (`MM263`, `MM264`, `MM256`). The project tracks false alarms per day, warning lead time, and SHAP score contributions.
 
 > **Prototype warning:** This system is **not** a certified mine safety system and must never replace approved underground gas monitoring, ventilation, or power-cutoff interlocks.
 
@@ -142,4 +142,4 @@ Deployed model (`xgboost_no_cutter` at `@2.0` validation budget) on the test set
 4. **Monthly bump tests removed:** `4` confirmed morning calibration/bump-test pulses per sensor (`MM263`: `666` active rows, `MM264`: `374` rows, `MM256`: `399` rows) were excluded from labels and evaluation.
 5. **Risk score is not a calibrated probability:** Models use class-imbalance weighting (`scale_pos_weight` / `class_weight="balanced"`), so scores rank risk rather than representing true event probabilities.
 6. **LSTM not tried:** Skipped in favor of simpler interpretable baselines and XGBoost.
-7. **Not a safety system:** Prototype for portfolio and research use only.
+7. **Not a safety system:** For research use only.

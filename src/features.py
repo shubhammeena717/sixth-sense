@@ -47,6 +47,7 @@ def extract_timestamps_sec(df):
 
 
 def clean_frame(df):
+    # Mark invalid readings as missing and keep flags for the model.
     cleaned = pd.DataFrame(index=df.index)
     for col in SENSOR_COLS:
         cleaned[col] = df[col].astype(np.float32)

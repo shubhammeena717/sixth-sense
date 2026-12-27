@@ -7,6 +7,7 @@ MAX_EPISODE_DURATION_S = 600
 
 
 def _split_episode_indices(alarm_ts, merge_gap_s, max_episode_duration_s):
+    # Split long alarms so a continuous alarm cannot count as one alert.
     if len(alarm_ts) == 0:
         return []
     episodes = []
