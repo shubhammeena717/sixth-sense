@@ -1,0 +1,46 @@
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpass}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-methane_ews}
+      MYSQL_USER: ${MYSQL_USER:-ews}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-ewspass}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build: .
+    env_file: .env
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: "3306"
+    ports:
+      - "18000:18000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    command: ["uvicorn", "src.api:app", "--host", "0.0.0.0", "--port", "18000"]
+
+  dashboard:
+    build: .
+    env_file: .env
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: "3306"
+      API_URL: http://api:18000
+    ports:
+      - "8501:8501"
+    depends_on:
+      - api
+    command: ["streamlit", "run", "src/dashboard.py", "--server.address=0.0.0.0", "--server.port=8501"]
+
+volumes:
+  mysql_data:

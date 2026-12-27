@@ -80,9 +80,13 @@ def _render_chart(df, alerts, sensor_filter):
         if idx == 0:
             s_cfg["markLine"] = {
                 "symbol": "none",
+                "label": {
+                    "position": "insideEndTop",
+                    "formatter": "{b}",
+                },
                 "data": [
-                    {"yAxis": 1.0, "name": "Warning 1.0%", "label": {"formatter": "Warning 1.0%"}},
-                    {"yAxis": 1.5, "name": "Alarm 1.5%", "label": {"formatter": "Alarm 1.5%"}},
+                    {"yAxis": 1.0, "name": "Warning 1.0%"},
+                    {"yAxis": 1.5, "name": "Alarm 1.5%"},
                 ],
             }
         series.append(s_cfg)
@@ -112,16 +116,17 @@ def _render_chart(df, alerts, sensor_filter):
 
     option = {
         "legend": {"top": 0},
-        "tooltip": {"trigger": "axis"},
+        "tooltip": {"trigger": "axis", "confine": True},
         "dataset": {"source": chart_df[["ts"] + sensors_to_show]},
         "xAxis": {"type": "category", "axisLabel": {"hideOverlap": True}},
         "yAxis": {"type": "value", "name": "% CH4", "min": 0},
-        "grid": {"left": 50, "right": 30, "top": 40, "bottom": 40},
+        "grid": {"left": 56, "right": 28, "top": 44, "bottom": 48, "containLabel": True},
         "series": series,
     }
     st.echarts_chart(
         option,
         height=340,
+        width="stretch",
         key="methane_15m_chart",
         alt="Last 15 minutes of methane concentration for selected sensors with 1.0% warning and 1.5% alarm reference lines",
     )
@@ -226,7 +231,7 @@ def _render_live_content():
                 alt="Recent grouped alerts ordered newest first; select a row to inspect SHAP reasons",
             )
             sel = event.selection.rows if event and event.selection else []
-            if sel:
+            if sel and sel[0] < len(alerts):
                 chosen = alerts[sel[0]]
                 st.subheader(
                     f"Why the model flagged alert #{chosen['id']} ({chosen['sensor']})",
