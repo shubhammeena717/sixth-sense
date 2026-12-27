@@ -1,4 +1,5 @@
 {
+  "run_id": "MM264_20261227T081449Z_46f05e",
   "window": {
     "target": "MM264",
     "event_start_time": "2014-05-29 01:56:52",
@@ -10,9 +11,9 @@
   },
   "warmup_responses": 900,
   "scored_responses": 600,
-  "latency_ms_mean": 174.54,
-  "latency_ms_p95": 272.11,
-  "latency_ms_max": 575.18,
+  "latency_ms_mean": 223.29,
+  "latency_ms_p95": 444.02,
+  "latency_ms_max": 687.57,
   "keeps_up_with_1hz": true,
   "max_feature_diff": 0.0,
   "feature_nan_mismatch": 0,
@@ -40,5 +41,10 @@
     "readings": 1500,
     "predictions": 4500,
     "alerts": 2
+  },
+  "mysql_total_counts_all_runs": {
+    "readings": 3000,
+    "predictions": 9336,
+    "alerts": 4
   }
 }

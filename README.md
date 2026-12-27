@@ -25,7 +25,10 @@ flowchart LR
 
 ## Dataset Credit
 
-- **Source:** Marek Sikora, Łukasz Wróbel, Michał Kozielski (Silesian University of Technology), *Methane*, Mendeley Data v1, DOI: `10.17632/yd7vw4c5mk.1` — https://data.mendeley.com/datasets/yd7vw4c5mk/1
+- **Title:** *Methane* (version 1, published `2021-09-29`)
+- **Contributors:** Marek Sikora, Łukasz Wróbel (Silesian University of Technology)
+- **Dataset owner:** Michał Kozielski
+- **Identifier:** Mendeley Data DOI `10.17632/yd7vw4c5mk.1` — https://data.mendeley.com/datasets/yd7vw4c5mk/1
 - **License:** Creative Commons Attribution 4.0 International (**CC BY 4.0**).
 - **Scale:** `9,199,930` rows × `34` columns (`6` time columns + `28` sensors), `1 Hz`, `2014-03-02 00:00:00` to `2014-06-16 12:32:09` (`106.52` days), `1` gap of `3,600 s` (`2014-03-30 01:59:59` → `03:00:00`, DST spring-forward).
 - Raw data files are excluded from Git via `.gitignore` (`data/`).
@@ -43,8 +46,17 @@ pip install -r requirements.txt
 ```
 
 2. Place the extracted dataset (`methane_data.csv`, `attribute_information.txt`, `plots.pdf`) in `./data`.
-3. Copy `.env.example` to `.env` and fill in your MySQL credentials (never commit `.env`).
-4. Run the pipeline and tests:
+3. Create the MySQL database and user (replace `your_password`):
+
+```sql
+CREATE DATABASE IF NOT EXISTS methane_ews;
+CREATE USER IF NOT EXISTS 'ews'@'127.0.0.1' IDENTIFIED BY 'your_password';
+GRANT ALL PRIVILEGES ON methane_ews.* TO 'ews'@'127.0.0.1';
+FLUSH PRIVILEGES;
+```
+
+4. Copy `.env.example` to `.env` and fill in your MySQL credentials (never commit `.env`).
+5. Run the pipeline and tests:
 
 ```powershell
 python -m src.data_audit
@@ -56,7 +68,7 @@ python -m src.init_db
 python -m pytest tests\ -v
 ```
 
-5. Start the live stack in three PowerShell terminals (API uses port `18000` because port `8000` returned Windows `WinError 10013` on this machine):
+6. Start the live stack in three PowerShell terminals (API uses port `18000` because port `8000` returned Windows `WinError 10013` on this machine):
 
 ```powershell
 python -m uvicorn src.api:app --host 127.0.0.1 --port 18000
@@ -76,6 +88,11 @@ docker compose up --build
 
 All numbers come from `reports/phase3_baseline.json` and `reports/phase4_models_fixed.json` (`test` span: `2014-05-26 06:25:44` → `2014-06-16 12:32:09`, `21.25` days; clean events: `MM263 = 14`, `MM264 = 89`, `MM256 = 100`).
 
+Deployed model (`xgboost_no_cutter` at `@2.0` validation budget) on the test set:
+- `MM263`: early recall `0.286`, early recall (3–6m) `0.286`, `0.66` false alarms/day.
+- `MM264`: early recall `0.899`, early recall (3–6m) `0.697`, `6.16` false alarms/day.
+- `MM256`: early recall `0.320`, early recall (3–6m) `0.240`, `3.76` false alarms/day.
+
 | Sensor | Model | PR-AUC (early) | Early Recall | Early Recall (3–6m) | Early Precision | False Alarms / Day | Alarm Time (%) | Median Lead (s) | Already-Above Alerts |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `MM263` | Reactive baseline (`>=1.0%`) | — | `0.000` | `0.000` | — | `0.00` | `0.23%` | — | `17` |
@@ -93,6 +110,9 @@ All numbers come from `reports/phase3_baseline.json` and `reports/phase4_models_
 | `MM256` | `xgboost_all` | `0.322` | `0.300` | `0.210` | `0.329` | `2.68` | `2.77%` | `316.5` | `52` |
 | `MM256` | `logreg_no_cutter` | `0.202` | `0.270` | `0.220` | `0.226` | `4.19` | `3.36%` | `309.0` | `79` |
 | `MM256` | `logreg_all` | `0.211` | `0.260` | `0.200` | `0.258` | `3.11` | `3.08%` | `310.0` | `76` |
+
+- **Early Recall (`early_recall_pre`):** Fraction of clean events with at least one early-warning tick (`current < 1.0%`) in `[ev_start - 360 s, ev_start)` (0 to 6 minutes before event start), as computed in `src/evaluate.py`.
+- **Early Recall (3–6m) (`early_recall_3_to_6m`):** Fraction of clean events with at least one early-warning tick (`current < 1.0%`) in `[ev_start - 360 s, ev_start - 180 s]` (3 to 6 minutes before event start), as computed in `src/evaluate.py`.
 
 ## Live Replay Parity (`reports/phase5_replay.json`)
 
